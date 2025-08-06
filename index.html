@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Masroufi - Gestion de dépenses</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #f8fafc;
+            color: #1e293b;
+        }
+        
+        .card {
+            background-color: white;
+            border-radius: 0.5rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+        
+        .category-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        
+        @media (max-width: 640px) {
+            .expense-item {
+                flex-direction: column;
+                gap: 0.5rem;
+            }
+            .expense-actions {
+                justify-content: flex-end;
+                margin-top: 0.5rem;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+    <div class="max-w-4xl mx-auto">
+        <!-- Header -->
+        <header class="flex justify-between items-center mb-8">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-wallet text-2xl text-blue-600"></i>
+                <h1 class="text-2xl font-bold">Masroufi</h1>
+            </div>
+        </header>
+
+        <!-- Stats Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+            <div class="card p-4">
+                <h3 class="text-sm font-medium text-gray-500">Total ce mois</h3>
+                <p class="text-2xl font-bold" id="current-month-total">0 DHS</p>
+            </div>
+            <div class="card p-4">
+                <h3 class="text-sm font-medium text-gray-500">Dépenses aujourd'hui</h3>
+                <p class="text-2xl font-bold" id="today-total">0 DHS</p>
+            </div>
+            <div class="card p-4">
+                <h3 class="text-sm font-medium text-gray-500">Nombre de dépenses</h3>
+                <p class="text-2xl font-bold" id="expenses-count">0</p>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Add Expense Form -->
+            <div class="card p-6 lg:col-span-1">
+                <h2 class="text-xl font-bold mb-4">Ajouter une dépense</h2>
+                <form id="expense-form" class="space-y-4">
+                    <div>
+                        <label for="amount" class="block text-sm font-medium mb-1">Montant (DHS)</label>
+                        <input type="number" id="amount" class="w-full p-2 border rounded" required min="0" step="0.01">
+                    </div>
+                    
+                    <div>
+                        <label for="category" class="block text-sm font-medium mb-1">Catégorie</label>
+                        <select id="category" class="w-full p-2 border rounded" required>
+                            <option value="">Sélectionner une catégorie</option>
+                            <option value="alimentation">Alimentation</option>
+                            <option value="transport">Transport</option>
+                            <option value="logement">Logement</option>
+                            <option value="divertissement">Divertissement</option>
+                            <option value="sante">Santé</option>
+                            <option value="shopping">Shopping</option>
+                            <option value="autres">Autres</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label for="description" class="block text-sm font-medium mb-1">Description</label>
+                        <input type="text" id="description" class="w-full p-2 border rounded">
+                    </div>
+                    
+                    <div>
+                        <label for="date" class="block text-sm font-medium mb-1">Date</label>
+                        <input type="date" id="date" class="w-full p-2 border rounded" required>
+                    </div>
+                    
+                    <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 px-4 rounded transition">
+                        <i class="fas fa-plus mr-2"></i> Ajouter
+                    </button>
+                </form>
+            </div>
+            
+            <!-- Expenses List -->
+            <div class="lg:col-span-2">
+                <div class="card p-6 mb-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-bold">Historique des dépenses</h2>
+                        <div class="relative">
+                            <select id="filter-month" class="p-2 pr-8 border rounded">
+                                <option value="all">Tous les mois</option>
+                                <!-- Options will be populated by JavaScript -->
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="space-y-4" id="expenses-list">
+                        <!-- Expenses will be populated here -->
+                    </div>
+                </div>
+                
+                <!-- Monthly Summary -->
+                <div class="card p-6">
+                    <h2 class="text-xl font-bold mb-4">Résumé mensuel</h2>
+                    <div id="monthly-summary">
+                        <!-- Monthly summary charts will be populated here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize expenses array from localStorage or empty array
+        let expenses = JSON.parse(localStorage.getItem('expenses')) || [];
+        
+        // DOM Elements
+        const expenseForm = document.getElementById('expense-form');
+        const expensesList = document.getElementById('expenses-list');
+        const filterMonth = document.getElementById('filter-month');
+        const currentMonthTotalEl = document.getElementById('current-month-total');
+        const todayTotalEl = document.getElementById('today-total');
+        const expensesCountEl = document.getElementById('expenses-count');
+        const monthlySummaryEl = document.getElementById('monthly-summary');
+        
+        // Current date setup
+        const today = new Date();
+        const currentMonth = today.getMonth();
+        const currentYear = today.getFullYear();
+        const todayStr = today.toISOString().split('T')[0];
+        
+        // Initialize date picker with today's date
+        document.getElementById('date').value = todayStr;
+        
+        // Category colors
+        const categoryColors = {
+            alimentation: '#f59e0b',
+            transport: '#3b82f6',
+            logement: '#10b981',
+            divertissement: '#8b5cf6',
+            sante: '#ef4444',
+            shopping: '#ec4899',
+            autres: '#64748b'
+        };
+        
+        // Category icons
+        const categoryIcons = {
+            alimentation: 'fa-utensils',
+            transport: 'fa-car',
+            logement: 'fa-home',
+            divertissement: 'fa-film',
+            sante: 'fa-heart',
+            shopping: 'fa-shopping-bag',
+            autres: 'fa-coins'
+        };
+        
+        // Save expenses to localStorage
+        function saveExpenses() {
+            localStorage.setItem('expenses', JSON.stringify(expenses));
+        }
+        
+        // Format date to French locale
+        function formatDate(dateStr) {
+            const date = new Date(dateStr);
+            return date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        }
+        
+        // Format currency
+        function formatCurrency(amount) {
+            return parseFloat(amount).toFixed(2) + ' DHS';
+        }
+        
+        // Get month name in French
+        function getMonthName(monthIndex) {
+            const monthNames = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", 
+                               "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+            return monthNames[monthIndex];
+        }
+        
+        // Calculate totals
+        function calculateTotals() {
+            // Current month total
+            const currentMonthExpenses = expenses.filter(expense => {
+                const expenseDate = new Date(expense.date);
+                return expenseDate.getMonth() === currentMonth && expenseDate.getFullYear() === currentYear;
+            });
+            const currentMonthTotal = currentMonthExpenses.reduce((total, expense) => total + parseFloat(expense.amount), 0);
+            
+            // Today's total
+            const todayExpenses = expenses.filter(expense => expense.date === todayStr);
+            const todayTotal = todayExpenses.reduce((total, expense) => total + parseFloat(expense.amount), 0);
+            
+            // Update UI
+            currentMonthTotalEl.textContent = formatCurrency(currentMonthTotal);
+            todayTotalEl.textContent = formatCurrency(todayTotal);
+            expensesCountEl.textContent = expenses.length;
+        }
+        
+        // Render expense item
+        function renderExpenseItem(expense) {
+            const expenseEl = document.createElement('div');
+            expenseEl.className = 'expense-item card p-4 flex justify-between items-center flex-wrap';
+            
+            expenseEl.innerHTML = `
+                <div class="flex items-center gap-3">
+                    <span class="category-color" style="background-color: ${categoryColors[expense.category] || '#64748b'}"></span>
+                    <div>
+                        <div class="font-medium">${expense.category.charAt(0).toUpperCase() + expense.category.slice(1)}</div>
+                        ${expense.description ? `<div class="text-sm text-gray-500">${expense.description}</div>` : ''}
+                    </div>
+                </div>
+                <div class="expense-actions flex items-center gap-4">
+                    <div class="text-right">
+                        <div class="font-bold">${formatCurrency(expense.amount)}</div>
+                        <div class="text-sm text-gray-500">${formatDate(expense.date)}</div>
+                    </div>
+                    <button class="delete-btn p-2 text-red-500 hover:text-red-700 transition" data-id="${expense.id}">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            `;
+            
+            return expenseEl;
+        }
+        
+        // Render expenses list
+        function renderExpensesList(monthFilter = 'all') {
+            expensesList.innerHTML = '';
+            
+            let filteredExpenses = [...expenses];
+            
+            if (monthFilter !== 'all') {
+                const [year, month] = monthFilter.split('-');
+                filteredExpenses = expenses.filter(expense => {
+                    const expenseDate = new Date(expense.date);
+                    return expenseDate.getFullYear() === parseInt(year) && 
+                           expenseDate.getMonth() === parseInt(month);
+                });
+            }
+            
+            if (filteredExpenses.length === 0) {
+                expensesList.innerHTML = `
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-info-circle text-2xl mb-2"></i>
+                        <p>Aucune dépense enregistrée</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            filteredExpenses.sort((a, b) => new Date(b.date) - new Date(a.date))
+                           .forEach(expense => {
+                               expensesList.appendChild(renderExpenseItem(expense));
+                           });
+            
+            // Add event listeners to delete buttons
+            document.querySelectorAll('.delete-btn').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const id = e.target.closest('.delete-btn').dataset.id;
+                    deleteExpense(id);
+                });
+            });
+        }
+        
+        // Render month filter options
+        function renderMonthFilter() {
+            // Get unique months from expenses
+            const months = new Set(expenses.map(expense => {
+                const date = new Date(expense.date);
+                return `${date.getFullYear()}-${date.getMonth()}`;
+            }));
+            
+            // Clear existing options except "All"
+            while (filterMonth.children.length > 1) {
+                filterMonth.removeChild(filterMonth.lastChild);
+            }
+            
+            // Add options for each unique month
+            months.forEach(month => {
+                const [year, monthIndex] = month.split('-');
+                const option = document.createElement('option');
+                option.value = month;
+                option.textContent = `${getMonthName(parseInt(monthIndex))} ${year}`;
+                filterMonth.appendChild(option);
+            });
+        }
+        
+        // Render monthly summary
+        function renderMonthlySummary() {
+            // Group expenses by month
+            const monthlyTotals = {};
+            expenses.forEach(expense => {
+                const date = new Date(expense.date);
+                const monthYear = `${date.getFullYear()}-${date.getMonth()}`;
+                
+                if (!monthlyTotals[monthYear]) {
+                    monthlyTotals[monthYear] = 0;
+                }
+                
+                monthlyTotals[monthYear] += parseFloat(expense.amount);
+            });
+            
+            // Get sorted months (newest first)
+            const sortedMonths = Object.keys(monthlyTotals).sort().reverse();
+            
+            if (sortedMonths.length === 0) {
+                monthlySummaryEl.innerHTML = `
+                    <div class="text-center py-4 text-gray-500">
+                        Pas assez de données pour afficher un résumé mensuel
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = '<div class="space-y-4">';
+            
+            sortedMonths.forEach(month => {
+                const [year, monthIndex] = month.split('-');
+                const total = monthlyTotals[month];
+                const maxTotal = Math.max(...Object.values(monthlyTotals));
+                const percentage = Math.round((total / maxTotal) * 100);
+                
+                html += `
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <span>${getMonthName(parseInt(monthIndex))} ${year}</span>
+                            <span class="font-medium">${formatCurrency(total)}</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2.5">
+                            <div class="bg-blue-600 h-2.5 rounded-full" style="width: ${percentage}%"></div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += '</div>';
+            monthlySummaryEl.innerHTML = html;
+        }
+        
+        // Add new expense
+        function addExpense(amount, category, description, date) {
+            const newExpense = {
+                id: Date.now().toString(),
+                amount,
+                category,
+                description,
+                date
+            };
+            
+            expenses.push(newExpense);
+            saveExpenses();
+            renderExpensesList(filterMonth.value);
+            renderMonthFilter();
+            renderMonthlySummary();
+            calculateTotals();
+        }
+        
+        // Delete expense
+        function deleteExpense(id) {
+            expenses = expenses.filter(expense => expense.id !== id);
+            saveExpenses();
+            renderExpensesList(filterMonth.value);
+            renderMonthFilter();
+            renderMonthlySummary();
+            calculateTotals();
+        }
+        
+        // Event Listeners
+        expenseForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            
+            const amount = document.getElementById('amount').value;
+            const category = document.getElementById('category').value;
+            const description = document.getElementById('description').value;
+            const date = document.getElementById('date').value;
+            
+            if (!amount || !category || !date) {
+                alert('Veuillez remplir tous les champs obligatoires');
+                return;
+            }
+            
+            addExpense(amount, category, description, date);
+            
+            // Reset form
+            expenseForm.reset();
+            document.getElementById('date').value = todayStr;
+        });
+        
+        filterMonth.addEventListener('change', () => {
+            renderExpensesList(filterMonth.value);
+        });
+        
+        // Initial render
+        renderExpensesList();
+        renderMonthFilter();
+        renderMonthlySummary();
+        calculateTotals();
+    </script>
+</body>
+</html>
